@@ -3,6 +3,8 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { createPetting } from './petting.js'
+import { createTreat } from './treat.js'
 
 document.querySelector('#app').innerHTML = `
   <main class="page">
@@ -42,7 +44,11 @@ document.querySelector('#app').innerHTML = `
             <p class="placeholder-title">Ganon is almost home</p>
             <p class="placeholder-copy">Add his 3D model to <code>public/models/ganon.glb</code> to bring him into the room.</p>
           </div>
-          <div class="viewer-hint" id="viewer-hint" hidden>Drag to look around · Scroll to zoom</div>
+          <div class="viewer-hint" id="viewer-hint" hidden>Stroke Ganon to pet him · Drag the background to look around</div>
+        </div>
+        <div class="viewer-actions" id="viewer-actions" hidden>
+          <button class="action-button" id="pet-button" type="button">Pet Ganon</button>
+          <button class="action-button" id="treat-button" type="button" hidden>Give a treat</button>
         </div>
         <div class="animation-bar">
           <label for="animation-select">MOVEMENT</label>
@@ -94,6 +100,9 @@ const canvas = document.querySelector('#pet-canvas')
 const animationSelect = document.querySelector('#animation-select')
 const playButton = document.querySelector('#play-button')
 const restartButton = document.querySelector('#restart-button')
+const viewerActions = document.querySelector('#viewer-actions')
+const petButton = document.querySelector('#pet-button')
+const treatButton = document.querySelector('#treat-button')
 const viewerHint = document.querySelector('#viewer-hint')
 const expressionHelp = document.querySelector('#expression-help')
 const expressionButtons = [...document.querySelectorAll('[data-expression]')]
@@ -120,6 +129,11 @@ let morphTargets = new Map()
 const morphOverrides = new Map()
 let lastFrame = 0
 let panting = false
+let petting
+let treat
+let eatClip
+let eatAction
+let reactionAction
 const PANTS_PER_SECOND = 2.5
 const mouthOpenPattern = /(mouth|jaw).*(open)|(open).*(mouth|jaw)/i
 const tonguePattern = /tongue.*out/i
@@ -132,6 +146,7 @@ let nextBlink = 2
 try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+  renderer.localClippingEnabled = true
   renderer.outputColorSpace = THREE.SRGBColorSpace
   controls = new OrbitControls(camera, renderer.domElement)
   controls.enableDamping = true
@@ -161,15 +176,22 @@ function renderFrame(time) {
   if (!renderer) return
   const delta = lastFrame ? Math.min((time - lastFrame) / 1000, 0.1) : 0
   lastFrame = time
+  const joy = petting?.update(delta) ?? 0
+  updateReaction(joy)
+  updateTreat(delta)
   mixer?.update(delta)
+  const chew = treat?.chew(eatAction?.time) ?? 0
+  const watching = treat?.falling ?? false
   const ease = 1 - Math.exp(-delta * 10)
-  const pantOffset = panting ? Math.sin((time / 1000) * Math.PI * 2 * PANTS_PER_SECOND) * 0.12 : 0
+  const pantOffset = panting || joy > PANT_JOY ? Math.sin((time / 1000) * Math.PI * 2 * PANTS_PER_SECOND) * 0.12 : 0
   const blink = blinkAmount(time / 1000)
   const lidsShut = Math.max(blink * 2 - 1, 0)
   const shape = new Map()
   morphTargets.forEach((_, name) => {
-    let target = morphOverrides.get(name) ?? 0
+    let target = Math.max(morphOverrides.get(name) ?? 0, joyfulShape(name, joy))
     if (mouthOpenPattern.test(name) && target) target += pantOffset
+    if (mouthOpenPattern.test(name)) target = Math.max(target, chew)
+    if (watching && (earUpPattern.test(name) || browUpPattern.test(name))) target = 1
     const current = easedMorphs.get(name) ?? 0
     const eased = current + (target - current) * ease
     easedMorphs.set(name, eased)
@@ -217,6 +239,80 @@ const builtFaces = {
     shapes: [[browUpPattern, 1], [mouthOpenPattern, 0.45]],
     optional: [[earUpPattern, 1]],
   },
+}
+
+// How much joy from petting it takes before he starts each reaction.
+const PANT_JOY = 0.35
+const WIGGLE_JOY = 0.7
+const WIGGLE_STOPS_AT = 0.4
+const TREAT_JOY = 0.95
+const joyfulShapes = [
+  // [shape, joy where it starts, joy where it is complete, amount]
+  [squintPattern, 0.02, 0.25, 1],
+  [earBackPattern, 0.02, 0.3, 1],
+  [mouthOpenPattern, PANT_JOY, 0.6, 0.8],
+  [tonguePattern, PANT_JOY, 0.6, 1],
+]
+
+function joyfulShape(name, joy) {
+  const shape = joyfulShapes.find(([pattern]) => pattern.test(name))
+  if (!shape) return 0
+  const [, start, complete, amount] = shape
+  return THREE.MathUtils.smoothstep(joy, start, complete) * amount
+}
+
+function startReaction(clip) {
+  reactionAction = mixer.clipAction(clip).reset().setEffectiveWeight(1).fadeIn(0.35).play()
+  activeAction.fadeOut(0.35)
+  return reactionAction
+}
+
+// Goes back to the movement chosen in the menu.
+function endReaction() {
+  reactionAction.fadeOut(0.5)
+  activeAction.enabled = true
+  activeAction.setEffectiveWeight(1).fadeIn(0.5)
+  reactionAction = undefined
+}
+
+// Enough petting sets off the wigglebutt; the chosen movement resumes once he calms down.
+function updateReaction(joy) {
+  if (!mixer || !activeAction || treatButton.disabled) return
+  if (!reactionAction && joy >= WIGGLE_JOY) {
+    const clip = animationClips.find(({ name }) => /wiggle/i.test(name))
+    if (clip && clip !== activeAction.getClip()) startReaction(clip)
+  } else if (reactionAction && joy < WIGGLE_STOPS_AT) {
+    endReaction()
+  }
+}
+
+// The biscuit drops, he eats it, and he is very happy about it. The button is disabled throughout.
+function giveTreat() {
+  if (!treat || treatButton.disabled) return
+  treatButton.disabled = true
+  if (reactionAction) endReaction()
+  treat.drop()
+}
+
+function updateTreat(delta) {
+  if (!treat) return
+  if (treatButton.disabled && !treat.falling && !eatAction) {
+    eatAction = startReaction(eatClip)
+    eatAction.setLoop(THREE.LoopOnce)
+    eatAction.clampWhenFinished = true
+  }
+  treat.update(delta, eatAction?.time)
+  if (eatAction && eatAction.time >= eatClip.duration) {
+    endReaction()
+    finishTreat()
+    petting.addJoy(TREAT_JOY)
+  }
+}
+
+function finishTreat() {
+  eatAction = undefined
+  treat?.clear()
+  treatButton.disabled = false
 }
 
 function matchingTargets(pattern) {
@@ -302,9 +398,11 @@ function showMorphControls() {
 
 function setAnimation(index) {
   if (!mixer || !model) return
-  if (activeAction) activeAction.stop()
+  mixer.stopAllAction()
+  finishTreat()
+  reactionAction = undefined
   activeAction = mixer.clipAction(animationClips[index])
-  activeAction.reset().play()
+  activeAction.reset().setEffectiveWeight(1).play()
   playButton.textContent = 'Ⅱ'
   playButton.setAttribute('aria-label', 'Pause animation')
 }
@@ -341,9 +439,17 @@ function loadModel() {
         })
       })
       showMorphControls()
+      petting = createPetting({ canvas, camera, model })
+      viewerActions.hidden = false
 
       if (gltf.animations.length) {
         animationClips = gltf.animations
+        // A copy, so feeding him doesn't disturb the Eat movement in the menu.
+        eatClip = animationClips.find((clip) => /^eat/i.test(clip.name))?.clone()
+        if (eatClip) {
+          treat = createTreat({ scene, height })
+          treatButton.hidden = false
+        }
         mixer = new THREE.AnimationMixer(model)
         animationSelect.replaceChildren(...gltf.animations.map((clip, index) => {
           const option = document.createElement('option')
@@ -383,6 +489,8 @@ playButton.addEventListener('click', () => {
     playButton.setAttribute('aria-label', 'Play animation')
   }
 })
+petButton.addEventListener('click', () => petting?.petFor(3))
+treatButton.addEventListener('click', giveTreat)
 restartButton.addEventListener('click', () => setAnimation(Number(animationSelect.value)))
 expressionButtons.forEach((button) => {
   button.addEventListener('click', () => setExpression(button.dataset.expression))
