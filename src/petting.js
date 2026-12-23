@@ -97,6 +97,7 @@ export function createPetting({ canvas, camera, model }) {
   canvas.addEventListener('pointercancel', endStroke)
 
   return {
+    addJoy,
     // For the button, so he can be petted without a pointer.
     petFor(seconds) {
       autoPetSeconds = seconds

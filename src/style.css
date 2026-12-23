@@ -191,7 +191,8 @@ h1 span {
 
 .model-placeholder[hidden],
 .viewer-hint[hidden],
-.pet-button[hidden],
+.viewer-actions[hidden],
+.action-button[hidden],
 .morph-details[hidden] {
   display: none;
 }
@@ -285,11 +286,16 @@ code {
   font-size: 15px;
 }
 
-.pet-button {
-  position: absolute;
-  top: 14px;
-  right: 16px;
-  height: 34px;
+.viewer-actions {
+  display: flex;
+  gap: 9px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--line);
+}
+
+.action-button {
+  flex: 1;
+  height: 38px;
   padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: 9px;
@@ -300,6 +306,7 @@ code {
   font-weight: 700;
 }
 
+.action-button:disabled,
 .icon-button:disabled,
 .expression-button:disabled,
 .mouth-button:disabled {
