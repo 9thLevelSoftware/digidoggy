@@ -122,6 +122,12 @@ let lastFrame = 0
 let panting = false
 const PANTS_PER_SECOND = 2.5
 const mouthOpenPattern = /(mouth|jaw).*(open)|(open).*(mouth|jaw)/i
+const tonguePattern = /tongue.*out/i
+const squintPattern = /squint/i
+const blinkPattern = /blink/i
+const easedMorphs = new Map()
+const BLINK_SECONDS = 0.22
+let nextBlink = 2
 
 try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
@@ -143,6 +149,13 @@ function resizeRenderer() {
   camera.updateProjectionMatrix()
 }
 
+// 0 with the eyes open, rising to 1 and back during a blink every few seconds.
+function blinkAmount(seconds) {
+  if (seconds > nextBlink + BLINK_SECONDS) nextBlink = seconds + 2 + Math.random() * 4
+  const progress = (seconds - nextBlink) / BLINK_SECONDS
+  return progress > 0 && progress < 1 ? Math.sin(progress * Math.PI) : 0
+}
+
 function renderFrame(time) {
   requestAnimationFrame(renderFrame)
   if (!renderer) return
@@ -151,11 +164,24 @@ function renderFrame(time) {
   mixer?.update(delta)
   const ease = 1 - Math.exp(-delta * 10)
   const pantOffset = panting ? Math.sin((time / 1000) * Math.PI * 2 * PANTS_PER_SECOND) * 0.12 : 0
-  morphOverrides.forEach((value, name) => {
-    const target = mouthOpenPattern.test(name) ? value + pantOffset : value
-    morphTargets.get(name)?.forEach(({ mesh, index }) => {
-      const current = mesh.morphTargetInfluences[index]
-      mesh.morphTargetInfluences[index] = current + (target - current) * ease
+  const blink = blinkAmount(time / 1000)
+  const lidsShut = Math.max(blink * 2 - 1, 0)
+  const shape = new Map()
+  morphTargets.forEach((_, name) => {
+    let target = morphOverrides.get(name) ?? 0
+    if (mouthOpenPattern.test(name) && target) target += pantOffset
+    const current = easedMorphs.get(name) ?? 0
+    const eased = current + (target - current) * ease
+    easedMorphs.set(name, eased)
+    shape.set(name, blinkPattern.test(name) ? Math.max(eased, lidsShut) : eased)
+  })
+  // The lids travel through the squint on their way shut, so squint gives way as blink takes over.
+  const shut = Math.max(0, ...[...shape].filter(([name]) => blinkPattern.test(name)).map(([, value]) => value))
+  morphTargets.forEach((instances, name) => {
+    let value = shape.get(name)
+    if (squintPattern.test(name)) value = Math.max(value, Math.min(blink * 2, 1)) * (1 - shut)
+    instances.forEach(({ mesh, index }) => {
+      mesh.morphTargetInfluences[index] = value
     })
   })
   controls?.update()
@@ -173,8 +199,25 @@ const expressionPatterns = {
   curious: /curious|brow.*(up|rais)|ear.*(up|rais)/i,
   surprised: /surpris|eye.*(wide|open)/i,
 }
-const tonguePattern = /tongue.*out/i
 const mouthClosedPattern = /(mouth|jaw).*(clos|shut)|(clos|shut).*(mouth|jaw)/i
+
+const browUpPattern = /brow.*(up|rais)/i
+const earUpPattern = /ear.*(up|rais)/i
+const earBackPattern = /ear.*back/i
+
+// Used when the model has no single shape for an expression. Optional shapes are skipped when missing.
+const builtFaces = {
+  happy: {
+    panting: true,
+    shapes: [[mouthOpenPattern, 0.8], [tonguePattern, 1], [squintPattern, 1]],
+    optional: [[earBackPattern, 0.6]],
+  },
+  surprised: {
+    panting: false,
+    shapes: [[browUpPattern, 1], [mouthOpenPattern, 0.45]],
+    optional: [[earUpPattern, 1]],
+  },
+}
 
 function matchingTargets(pattern) {
   return [...morphTargets.entries()].filter(([name]) => pattern.test(name))
@@ -190,8 +233,20 @@ function setExpression(expression) {
   morphTargets.forEach((_, name) => setMorphValue(name, 0))
   if (expression === 'neutral') return
   const targets = matchingTargets(expressionPatterns[expression])
+  if (!targets.length && canBuildFace(expression)) {
+    const face = builtFaces[expression]
+    face.shapes.concat(face.optional).forEach(([pattern, amount]) => {
+      matchingTargets(pattern).forEach(([name]) => setMorphValue(name, amount))
+    })
+    panting = face.panting
+    return
+  }
   targets.forEach(([name]) => setMorphValue(name, 1))
   if (!targets.length) status.textContent = `No ${expression} facial controls found in this model.`
+}
+
+function canBuildFace(expression) {
+  return Boolean(builtFaces[expression]?.shapes.every(([pattern]) => matchingTargets(pattern).length))
 }
 
 function setMouth(state) {
@@ -206,7 +261,10 @@ function showMorphControls() {
   const hasMorphs = morphTargets.size > 0
   expressionButtons.forEach((button) => {
     const pattern = expressionPatterns[button.dataset.expression]
-    button.disabled = button.dataset.expression !== 'neutral' && !matchingTargets(pattern).length
+    const { expression } = button.dataset
+    button.disabled = expression !== 'neutral'
+      && !matchingTargets(pattern).length
+      && !canBuildFace(expression)
   })
   mouthButtons.forEach((button) => {
     const canOpen = matchingTargets(mouthOpenPattern).length
