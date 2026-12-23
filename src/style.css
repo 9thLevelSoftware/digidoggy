@@ -191,6 +191,7 @@ h1 span {
 
 .model-placeholder[hidden],
 .viewer-hint[hidden],
+.pet-button[hidden],
 .morph-details[hidden] {
   display: none;
 }
@@ -282,6 +283,21 @@ code {
   color: var(--accent);
   cursor: pointer;
   font-size: 15px;
+}
+
+.pet-button {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fffdf9;
+  color: var(--accent);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .icon-button:disabled,
