@@ -71,6 +71,7 @@ document.querySelector('#app').innerHTML = `
           <div class="mouth-buttons">
             <button class="mouth-button" data-mouth="closed" type="button" disabled>Closed</button>
             <button class="mouth-button" data-mouth="open" type="button" disabled>Open</button>
+            <button class="mouth-button" data-mouth="pant" type="button" disabled>Pant</button>
           </div>
         </div>
         <details class="morph-details" id="morph-details" hidden>
@@ -166,6 +167,7 @@ const expressionPatterns = {
   surprised: /surpris|eye.*(wide|open)/i,
 }
 const mouthOpenPattern = /(mouth|jaw).*(open)|(open).*(mouth|jaw)/i
+const tonguePattern = /tongue.*out/i
 const mouthClosedPattern = /(mouth|jaw).*(clos|shut)|(clos|shut).*(mouth|jaw)/i
 
 function matchingTargets(pattern) {
@@ -187,9 +189,11 @@ function setExpression(expression) {
   if (!targets.length) status.textContent = `No ${expression} facial controls found in this model.`
 }
 
-function setMouth(open) {
-  matchingTargets(mouthOpenPattern).forEach(([name]) => setMorphValue(name, open ? 1 : 0))
-  matchingTargets(mouthClosedPattern).forEach(([name]) => setMorphValue(name, open ? 0 : 1))
+function setMouth(state) {
+  const openAmount = { closed: 0, open: 1, pant: 0.8 }[state]
+  matchingTargets(mouthOpenPattern).forEach(([name]) => setMorphValue(name, openAmount))
+  matchingTargets(mouthClosedPattern).forEach(([name]) => setMorphValue(name, openAmount ? 0 : 1))
+  matchingTargets(tonguePattern).forEach(([name]) => setMorphValue(name, state === 'pant' ? 1 : 0))
 }
 
 function showMorphControls() {
@@ -199,9 +203,12 @@ function showMorphControls() {
     button.disabled = button.dataset.expression !== 'neutral' && !matchingTargets(pattern).length
   })
   mouthButtons.forEach((button) => {
-    const supported = button.dataset.mouth === 'open'
-      ? matchingTargets(mouthOpenPattern).length
-      : matchingTargets(mouthOpenPattern).length || matchingTargets(mouthClosedPattern).length
+    const canOpen = matchingTargets(mouthOpenPattern).length
+    const supported = {
+      open: canOpen,
+      closed: canOpen || matchingTargets(mouthClosedPattern).length,
+      pant: canOpen && matchingTargets(tonguePattern).length,
+    }[button.dataset.mouth]
     button.disabled = !supported
   })
   expressionHelp.textContent = hasMorphs
@@ -316,7 +323,7 @@ expressionButtons.forEach((button) => {
   button.addEventListener('click', () => setExpression(button.dataset.expression))
 })
 mouthButtons.forEach((button) => {
-  button.addEventListener('click', () => setMouth(button.dataset.mouth === 'open'))
+  button.addEventListener('click', () => setMouth(button.dataset.mouth))
 })
 
 loadModel()
