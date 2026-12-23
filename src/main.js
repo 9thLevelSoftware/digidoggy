@@ -201,12 +201,23 @@ const expressionPatterns = {
 }
 const mouthClosedPattern = /(mouth|jaw).*(clos|shut)|(clos|shut).*(mouth|jaw)/i
 
-// Used when the model has no single happy shape: an open, panting grin with squinted eyes.
-const happyFace = [
-  [mouthOpenPattern, 0.8],
-  [tonguePattern, 1],
-  [squintPattern, 1],
-]
+const browUpPattern = /brow.*(up|rais)/i
+const earUpPattern = /ear.*(up|rais)/i
+const earBackPattern = /ear.*back/i
+
+// Used when the model has no single shape for an expression. Optional shapes are skipped when missing.
+const builtFaces = {
+  happy: {
+    panting: true,
+    shapes: [[mouthOpenPattern, 0.8], [tonguePattern, 1], [squintPattern, 1]],
+    optional: [[earBackPattern, 0.6]],
+  },
+  surprised: {
+    panting: false,
+    shapes: [[browUpPattern, 1], [mouthOpenPattern, 0.45]],
+    optional: [[earUpPattern, 1]],
+  },
+}
 
 function matchingTargets(pattern) {
   return [...morphTargets.entries()].filter(([name]) => pattern.test(name))
@@ -222,19 +233,20 @@ function setExpression(expression) {
   morphTargets.forEach((_, name) => setMorphValue(name, 0))
   if (expression === 'neutral') return
   const targets = matchingTargets(expressionPatterns[expression])
-  if (expression === 'happy' && !targets.length && canBuildHappyFace()) {
-    happyFace.forEach(([pattern, amount]) => {
+  if (!targets.length && canBuildFace(expression)) {
+    const face = builtFaces[expression]
+    face.shapes.concat(face.optional).forEach(([pattern, amount]) => {
       matchingTargets(pattern).forEach(([name]) => setMorphValue(name, amount))
     })
-    panting = true
+    panting = face.panting
     return
   }
   targets.forEach(([name]) => setMorphValue(name, 1))
   if (!targets.length) status.textContent = `No ${expression} facial controls found in this model.`
 }
 
-function canBuildHappyFace() {
-  return happyFace.every(([pattern]) => matchingTargets(pattern).length)
+function canBuildFace(expression) {
+  return Boolean(builtFaces[expression]?.shapes.every(([pattern]) => matchingTargets(pattern).length))
 }
 
 function setMouth(state) {
@@ -252,7 +264,7 @@ function showMorphControls() {
     const { expression } = button.dataset
     button.disabled = expression !== 'neutral'
       && !matchingTargets(pattern).length
-      && !(expression === 'happy' && canBuildHappyFace())
+      && !canBuildFace(expression)
   })
   mouthButtons.forEach((button) => {
     const canOpen = matchingTargets(mouthOpenPattern).length
