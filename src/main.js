@@ -71,6 +71,7 @@ document.querySelector('#app').innerHTML = `
           <div class="mouth-buttons">
             <button class="mouth-button" data-mouth="closed" type="button" disabled>Closed</button>
             <button class="mouth-button" data-mouth="open" type="button" disabled>Open</button>
+            <button class="mouth-button" data-mouth="pant" type="button" disabled>Pant</button>
           </div>
         </div>
         <details class="morph-details" id="morph-details" hidden>
@@ -118,6 +119,9 @@ let animationClips = []
 let morphTargets = new Map()
 const morphOverrides = new Map()
 let lastFrame = 0
+let panting = false
+const PANTS_PER_SECOND = 2.5
+const mouthOpenPattern = /(mouth|jaw).*(open)|(open).*(mouth|jaw)/i
 
 try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
@@ -145,9 +149,13 @@ function renderFrame(time) {
   const delta = lastFrame ? Math.min((time - lastFrame) / 1000, 0.1) : 0
   lastFrame = time
   mixer?.update(delta)
+  const ease = 1 - Math.exp(-delta * 10)
+  const pantOffset = panting ? Math.sin((time / 1000) * Math.PI * 2 * PANTS_PER_SECOND) * 0.12 : 0
   morphOverrides.forEach((value, name) => {
+    const target = mouthOpenPattern.test(name) ? value + pantOffset : value
     morphTargets.get(name)?.forEach(({ mesh, index }) => {
-      mesh.morphTargetInfluences[index] = value
+      const current = mesh.morphTargetInfluences[index]
+      mesh.morphTargetInfluences[index] = current + (target - current) * ease
     })
   })
   controls?.update()
@@ -165,7 +173,7 @@ const expressionPatterns = {
   curious: /curious|brow.*(up|rais)|ear.*(up|rais)/i,
   surprised: /surpris|eye.*(wide|open)/i,
 }
-const mouthOpenPattern = /(mouth|jaw).*(open)|(open).*(mouth|jaw)/i
+const tonguePattern = /tongue.*out/i
 const mouthClosedPattern = /(mouth|jaw).*(clos|shut)|(clos|shut).*(mouth|jaw)/i
 
 function matchingTargets(pattern) {
@@ -173,13 +181,12 @@ function matchingTargets(pattern) {
 }
 
 function setMorphValue(name, value) {
+  // renderFrame eases each face shape toward its value.
   morphOverrides.set(name, value)
-  morphTargets.get(name)?.forEach(({ mesh, index }) => {
-    mesh.morphTargetInfluences[index] = value
-  })
 }
 
 function setExpression(expression) {
+  panting = false
   morphTargets.forEach((_, name) => setMorphValue(name, 0))
   if (expression === 'neutral') return
   const targets = matchingTargets(expressionPatterns[expression])
@@ -187,9 +194,12 @@ function setExpression(expression) {
   if (!targets.length) status.textContent = `No ${expression} facial controls found in this model.`
 }
 
-function setMouth(open) {
-  matchingTargets(mouthOpenPattern).forEach(([name]) => setMorphValue(name, open ? 1 : 0))
-  matchingTargets(mouthClosedPattern).forEach(([name]) => setMorphValue(name, open ? 0 : 1))
+function setMouth(state) {
+  panting = state === 'pant'
+  const openAmount = { closed: 0, open: 1, pant: 0.75 }[state]
+  matchingTargets(mouthOpenPattern).forEach(([name]) => setMorphValue(name, openAmount))
+  matchingTargets(mouthClosedPattern).forEach(([name]) => setMorphValue(name, openAmount ? 0 : 1))
+  matchingTargets(tonguePattern).forEach(([name]) => setMorphValue(name, state === 'pant' ? 1 : 0))
 }
 
 function showMorphControls() {
@@ -199,9 +209,12 @@ function showMorphControls() {
     button.disabled = button.dataset.expression !== 'neutral' && !matchingTargets(pattern).length
   })
   mouthButtons.forEach((button) => {
-    const supported = button.dataset.mouth === 'open'
-      ? matchingTargets(mouthOpenPattern).length
-      : matchingTargets(mouthOpenPattern).length || matchingTargets(mouthClosedPattern).length
+    const canOpen = matchingTargets(mouthOpenPattern).length
+    const supported = {
+      open: canOpen,
+      closed: canOpen || matchingTargets(mouthClosedPattern).length,
+      pant: canOpen && matchingTargets(tonguePattern).length,
+    }[button.dataset.mouth]
     button.disabled = !supported
   })
   expressionHelp.textContent = hasMorphs
@@ -219,6 +232,7 @@ function showMorphControls() {
     const output = row.querySelector('output')
     slider.setAttribute('aria-label', `${name} morph target`)
     slider.addEventListener('input', () => {
+      panting = false
       const value = Number(slider.value)
       setMorphValue(name, value)
       output.value = `${Math.round(value * 100)}%`
@@ -316,7 +330,7 @@ expressionButtons.forEach((button) => {
   button.addEventListener('click', () => setExpression(button.dataset.expression))
 })
 mouthButtons.forEach((button) => {
-  button.addEventListener('click', () => setMouth(button.dataset.mouth === 'open'))
+  button.addEventListener('click', () => setMouth(button.dataset.mouth))
 })
 
 loadModel()
