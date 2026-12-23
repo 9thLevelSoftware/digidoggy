@@ -8,9 +8,11 @@
     "build": "vite build",
     "preview": "vite preview",
     "preview:worker": "npm run build && wrangler dev",
-    "deploy": "npm run build && wrangler deploy"
+    "deploy": "npm run build && wrangler deploy",
+    "optimize-model": "gltf-transform optimize --compress meshopt --texture-compress webp --texture-size 2048 --simplify false --join false --flatten false"
   },
   "devDependencies": {
+    "@gltf-transform/cli": "^4.5.1",
     "vite": "^8.4.5",
     "wrangler": "^4.177.0"
   },

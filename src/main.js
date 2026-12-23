@@ -1,6 +1,7 @@
 import './style.css'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 
 document.querySelector('#app').innerHTML = `
@@ -238,8 +239,8 @@ function setAnimation(index) {
 
 function loadModel() {
   if (!renderer) return
-  new GLTFLoader().load(
-    '/models/ganon.glb',
+  new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(
+    `${import.meta.env.BASE_URL}models/ganon.glb`,
     (gltf) => {
       model = gltf.scene
       scene.add(model)
@@ -281,7 +282,9 @@ function loadModel() {
         animationSelect.disabled = false
         playButton.disabled = false
         restartButton.disabled = false
-        setAnimation(0)
+        const idleIndex = Math.max(animationClips.findIndex((clip) => /^idle$/i.test(clip.name)), 0)
+        animationSelect.value = idleIndex
+        setAnimation(idleIndex)
       }
 
       placeholder.hidden = true
@@ -308,7 +311,7 @@ playButton.addEventListener('click', () => {
     playButton.setAttribute('aria-label', 'Play animation')
   }
 })
-restartButton.addEventListener('click', () => activeAction?.reset().play())
+restartButton.addEventListener('click', () => setAnimation(Number(animationSelect.value)))
 expressionButtons.forEach((button) => {
   button.addEventListener('click', () => setExpression(button.dataset.expression))
 })

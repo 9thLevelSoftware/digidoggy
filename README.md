@@ -4,8 +4,15 @@ A small 3D hangout for Ganon, built with Vite and Three.js and deployable as a C
 
 ## Add Ganon's model
 
-1. Export the model as a `.glb` file with its animations and any facial morph targets.
-2. Put it at `public/models/ganon.glb`.
+1. Convert the Meshy FBX export. This needs Blender's Python module (`pip install bpy`):
+
+   ```sh
+   python tools/convert-ganon.py path/to/All_animation.fbx ganon-raw.glb
+   npm run optimize-model -- ganon-raw.glb public/models/ganon.glb
+   ```
+
+   The first command reduces the mesh to about 60,000 triangles and gives the clips readable names. The second compresses the geometry and textures.
+2. `public/models/*.glb` is ignored by git, so the model is not published with the source. Keep your own copy; `npm run deploy` uploads the one on your computer.
 3. Run the app and use the animation and expression controls. Controls are enabled based on the animation clips and morph target names found in the model.
 
 The quick expression buttons recognize common names such as `smile`, `happy`, `jawOpen`, `mouthOpen`, and `eyeWide`. The “Fine-tune face” section exposes every morph target if the model uses different names. Models without facial morph targets still load and play their animations; adding new facial geometry or morph targets requires editing the source model in a 3D tool such as Blender. No model or reference pictures were included in the starter repository.
