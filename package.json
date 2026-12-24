@@ -17,6 +17,8 @@
     "wrangler": "^4.177.0"
   },
   "dependencies": {
+    "@fontsource-variable/hanken-grotesk": "^5.3.1",
+    "@fontsource/bowlby-one": "^5.3.1",
     "three": "^0.188.0"
   }
 }

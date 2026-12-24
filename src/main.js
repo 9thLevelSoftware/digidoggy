@@ -1,3 +1,5 @@
+import '@fontsource/bowlby-one/400.css'
+import '@fontsource-variable/hanken-grotesk'
 import './style.css'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -5,92 +7,55 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { createPetting } from './petting.js'
 import { createTreat } from './treat.js'
+import { createRoom } from './room.js'
 
 document.querySelector('#app').innerHTML = `
-  <main class="page">
-    <header class="topbar">
-      <a class="brand" href="/" aria-label="Ganon's Place home">
-        <span class="brand-mark" aria-hidden="true">✳</span>
-        <span>Ganon's Place</span>
-      </a>
-      <span class="topbar-note">A little corner of the internet for our best friend</span>
-    </header>
+  <main class="place">
+    <h1 class="visually-hidden">Ganon's Place</h1>
+    <canvas id="pet-canvas" aria-label="Ganon, a tan and white bulldog, standing on his sofa. Stroke him to pet him."></canvas>
+    <p class="visually-hidden" id="model-status" role="status">Ganon is on his way</p>
+    <div class="missing" id="model-placeholder">Ganon is on his way…</div>
 
-    <section class="welcome" aria-labelledby="welcome-title">
-      <div class="welcome-copy">
-        <p class="eyebrow">OUR VERY GOOD DOG</p>
-        <h1 id="welcome-title">Hi, Ganon <span aria-hidden="true">🐾</span></h1>
-        <p class="intro">Come say hello, pick an expression, and spend a little time with our favorite face.</p>
+    <div class="dock">
+      <p class="hint" id="viewer-hint" hidden>Stroke him to pet him. Drag the room to look around.</p>
+      <div class="actions" id="viewer-actions" hidden>
+        <button class="action pet" id="pet-button" type="button">Pet Ganon</button>
+        <button class="action treat" id="treat-button" type="button" hidden>Give a treat</button>
+        <button class="action more" id="more-button" type="button" popovertarget="more-panel">Faces and moves</button>
       </div>
-      <div class="status-pill"><span class="status-dot"></span><span id="model-status" role="status">Ready when you are</span></div>
-    </section>
+    </div>
 
-    <section class="studio" aria-label="Ganon's interactive model">
-      <div class="viewer-panel">
-        <div class="viewer-stage" id="viewer-stage">
-          <canvas id="pet-canvas" aria-label="Interactive 3D model of Ganon"></canvas>
-          <div class="model-placeholder" id="model-placeholder">
-            <div class="placeholder-art" aria-hidden="true">
-              <svg viewBox="0 0 180 180" fill="none">
-                <circle cx="90" cy="90" r="78" fill="#F6D78E"/>
-                <path d="M47 75c-14-28-24-22-22 4 1 14 9 25 22 24m86-28c14-28 24-22 22 4-1 14-9 25-22 24" fill="#8B563E"/>
-                <path d="M51 74c8-19 20-28 39-28s31 9 39 28v35c0 25-18 43-39 43s-39-18-39-43V74Z" fill="#C8875F"/>
-                <path d="M70 93c5-6 11-6 16 0m8 0c5-6 11-6 16 0" stroke="#53392D" stroke-width="5" stroke-linecap="round"/>
-                <ellipse cx="90" cy="112" rx="12" ry="8" fill="#53392D"/>
-                <path d="M90 120v8c-6 6-12 5-16 1m16-1c6 6 12 5 16 1" stroke="#53392D" stroke-width="3" stroke-linecap="round"/>
-                <circle cx="63" cy="109" r="4" fill="#E99587"/><circle cx="117" cy="109" r="4" fill="#E99587"/>
-              </svg>
-            </div>
-            <p class="placeholder-title">Ganon is almost home</p>
-            <p class="placeholder-copy">Add his 3D model to <code>public/models/ganon.glb</code> to bring him into the room.</p>
-          </div>
-          <div class="viewer-hint" id="viewer-hint" hidden>Stroke Ganon to pet him · Drag the background to look around</div>
-        </div>
-        <div class="viewer-actions" id="viewer-actions" hidden>
-          <button class="action-button" id="pet-button" type="button">Pet Ganon</button>
-          <button class="action-button" id="treat-button" type="button" hidden>Give a treat</button>
-        </div>
-        <div class="animation-bar">
-          <label for="animation-select">MOVEMENT</label>
-          <select id="animation-select" disabled aria-label="Choose an animation">
-            <option>No animations loaded</option>
-          </select>
-          <button class="icon-button" id="play-button" type="button" disabled aria-label="Play animation">▶</button>
-          <button class="icon-button" id="restart-button" type="button" disabled aria-label="Restart animation">↺</button>
-        </div>
+    <section class="panel" id="more-panel" popover aria-label="Faces and moves">
+      <button class="panel-close" type="button" popovertarget="more-panel" popovertargetaction="hide" aria-label="Close faces and moves">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg>
+      </button>
+      <h2>Faces</h2>
+      <p class="panel-note" id="expression-help" hidden></p>
+      <div class="choices" id="expression-controls">
+        <button data-expression="neutral" type="button" disabled>Neutral</button>
+        <button data-expression="happy" type="button" disabled>Happy</button>
+        <button data-expression="curious" type="button" disabled>Curious</button>
+        <button data-expression="surprised" type="button" disabled>Surprised</button>
       </div>
-
-      <aside class="controls-panel" aria-label="Expression controls">
-        <div class="panel-heading">
-          <p class="eyebrow">MAKE A FACE</p>
-          <h2>Expressions</h2>
-          <p class="panel-copy" id="expression-help">Expressions will be ready when the model has facial controls.</p>
-        </div>
-        <div class="expression-grid" id="expression-controls">
-          <button class="expression-button" data-expression="neutral" type="button" disabled><span>😌</span>Neutral</button>
-          <button class="expression-button" data-expression="happy" type="button" disabled><span>😊</span>Happy</button>
-          <button class="expression-button" data-expression="curious" type="button" disabled><span>🤔</span>Curious</button>
-          <button class="expression-button" data-expression="surprised" type="button" disabled><span>😮</span>Surprised</button>
-        </div>
-        <div class="mouth-controls">
-          <div><h3>Mouth</h3><p>What should Ganon say?</p></div>
-          <div class="mouth-buttons">
-            <button class="mouth-button" data-mouth="closed" type="button" disabled>Closed</button>
-            <button class="mouth-button" data-mouth="open" type="button" disabled>Open</button>
-            <button class="mouth-button" data-mouth="pant" type="button" disabled>Pant</button>
-          </div>
-        </div>
-        <details class="morph-details" id="morph-details" hidden>
-          <summary>Fine-tune face</summary>
-          <div class="morph-list" id="morph-list"></div>
-        </details>
-        <div class="family-note">
-          <span aria-hidden="true">♡</span>
-          <p>Made with love, for the people who love him.</p>
-        </div>
-      </aside>
+      <h2>Mouth</h2>
+      <div class="choices">
+        <button data-mouth="closed" type="button" disabled>Closed</button>
+        <button data-mouth="open" type="button" disabled>Open</button>
+        <button data-mouth="pant" type="button" disabled>Panting</button>
+      </div>
+      <h2><label for="animation-select">Moves</label></h2>
+      <div class="moves">
+        <select id="animation-select" disabled>
+          <option>No moves loaded</option>
+        </select>
+        <button class="icon-button" id="play-button" type="button" disabled aria-label="Play animation">▶</button>
+        <button class="icon-button" id="restart-button" type="button" disabled aria-label="Restart animation">↺</button>
+      </div>
+      <details class="morph-details" id="morph-details" hidden>
+        <summary>Fine-tune his face</summary>
+        <div class="morph-list" id="morph-list"></div>
+      </details>
     </section>
-    <footer>More good friends can join us here one day. <span>Ganon &amp; family</span></footer>
   </main>
 `
 
@@ -109,13 +74,6 @@ const expressionButtons = [...document.querySelectorAll('[data-expression]')]
 const mouthButtons = [...document.querySelectorAll('[data-mouth]')]
 
 const scene = new THREE.Scene()
-scene.background = new THREE.Color('#f4ead9')
-scene.add(new THREE.HemisphereLight(0xfff7e9, 0x84664f, 2.2))
-
-const keyLight = new THREE.DirectionalLight(0xfff3d9, 3)
-keyLight.position.set(4, 7, 5)
-scene.add(keyLight)
-
 const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100)
 camera.position.set(0, 1.4, 4)
 
@@ -124,6 +82,8 @@ let controls
 let mixer
 let activeAction
 let model
+let modelHeight = 1
+let room
 let animationClips = []
 let morphTargets = new Map()
 const morphOverrides = new Map()
@@ -147,12 +107,35 @@ try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   renderer.localClippingEnabled = true
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = THREE.PCFShadowMap
   renderer.outputColorSpace = THREE.SRGBColorSpace
   controls = new OrbitControls(camera, renderer.domElement)
   controls.enableDamping = true
   controls.enabled = false
 } catch {
-  status.textContent = 'This browser needs WebGL to show the 3D model.'
+  status.textContent = 'This browser needs WebGL to show Ganon.'
+  placeholder.textContent = status.textContent
+}
+
+// Slow devices get a softer picture instead of a jerky dog.
+const SLOW_FRAME_MS = 30
+const FRAMES_TO_JUDGE = 45
+let judgedFrames = 0
+let judgedMs = 0
+
+function easeLoad(frameMs) {
+  // Long gaps come from loading or a hidden tab, not from drawing.
+  if (!modelHeight || frameMs > 500) return
+  judgedFrames += 1
+  judgedMs += frameMs
+  if (judgedFrames < FRAMES_TO_JUDGE) return
+  const slow = judgedMs / judgedFrames > SLOW_FRAME_MS
+  judgedFrames = 0
+  judgedMs = 0
+  if (!slow || renderer.getPixelRatio() <= 1) return
+  renderer.setPixelRatio(Math.max(renderer.getPixelRatio() * 0.75, 1))
+  resizeRenderer()
 }
 
 function resizeRenderer() {
@@ -162,6 +145,7 @@ function resizeRenderer() {
   renderer.setSize(width, height, false)
   camera.aspect = width / height
   camera.updateProjectionMatrix()
+  fitLettering()
 }
 
 // 0 with the eyes open, rising to 1 and back during a blink every few seconds.
@@ -175,6 +159,7 @@ function renderFrame(time) {
   requestAnimationFrame(renderFrame)
   if (!renderer) return
   const delta = lastFrame ? Math.min((time - lastFrame) / 1000, 0.1) : 0
+  if (lastFrame) easeLoad(time - lastFrame)
   lastFrame = time
   const joy = petting?.update(delta) ?? 0
   updateReaction(joy)
@@ -207,6 +192,7 @@ function renderFrame(time) {
     })
   })
   controls?.update()
+  room?.update(camera)
   renderer.render(scene, camera)
 }
 
@@ -372,8 +358,9 @@ function showMorphControls() {
     button.disabled = !supported
   })
   expressionHelp.textContent = hasMorphs
-    ? 'Choose a face, or fine-tune the model’s facial controls below.'
+    ? ''
     : 'This model has no facial morph targets yet. Add them in a 3D editor to enable expressions.'
+  expressionHelp.hidden = hasMorphs
 
   if (!hasMorphs) return
   const list = document.querySelector('#morph-list')
@@ -407,6 +394,30 @@ function setAnimation(index) {
   playButton.setAttribute('aria-label', 'Pause animation')
 }
 
+// Frames all of him with room for the wall behind and the buttons below, on any screen shape.
+const CAMERA_SIDE = 0.35
+const cameraDistance = () => THREE.MathUtils.lerp(3.35, 2.75, THREE.MathUtils.smoothstep(camera.aspect, 0.5, 1.3))
+
+function fitLettering() {
+  room?.fitLettering(camera.aspect, Math.atan2(CAMERA_SIDE, cameraDistance()))
+}
+
+function placeCamera() {
+  const height = modelHeight
+  camera.position.set(height * CAMERA_SIDE, height * 0.72, height * cameraDistance())
+  camera.near = Math.max(height / 100, 0.01)
+  camera.far = height * 20
+  camera.updateProjectionMatrix()
+  controls.target.set(0, height * 0.48, 0)
+  controls.minDistance = height * 1.1
+  // Keep the camera inside the room and above the floor.
+  controls.maxDistance = height * 4
+  controls.maxPolarAngle = Math.PI * 0.52
+  controls.enablePan = false
+  controls.enabled = true
+  controls.update()
+}
+
 function loadModel() {
   if (!renderer) return
   new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(
@@ -421,17 +432,15 @@ function loadModel() {
       model.position.x -= center.x
       model.position.y -= bounds.min.y
       model.position.z -= center.z
-      camera.position.set(0, height * 0.68, Math.max(height * 2.5, 1))
-      camera.near = Math.max(height / 100, 0.01)
-      camera.far = Math.max(height * 20, 100)
-      camera.updateProjectionMatrix()
-      controls.target.set(0, height * 0.45, 0)
-      controls.minDistance = height * 0.8
-      controls.maxDistance = height * 6
-      controls.enabled = true
-      controls.update()
+      modelHeight = height
+      placeCamera()
+      createRoom({ scene, height }).then((built) => {
+        room = built
+        fitLettering()
+      })
 
       model.traverse((object) => {
+        if (object.isMesh) object.castShadow = true
         if (!object.isMesh || !object.morphTargetDictionary) return
         Object.entries(object.morphTargetDictionary).forEach(([name, index]) => {
           if (!morphTargets.has(name)) morphTargets.set(name, [])
@@ -471,7 +480,8 @@ function loadModel() {
     },
     undefined,
     () => {
-      status.textContent = 'Add Ganon’s model to public/models/ganon.glb to get started.'
+      status.textContent = 'Ganon’s model didn’t load. Check that public/models/ganon.glb exists.'
+      placeholder.textContent = status.textContent
     },
   )
 }
@@ -498,5 +508,8 @@ expressionButtons.forEach((button) => {
 mouthButtons.forEach((button) => {
   button.addEventListener('click', () => setMouth(button.dataset.mouth))
 })
+
+// The hint has done its job once someone touches the room.
+canvas.addEventListener('pointerdown', () => { viewerHint.hidden = true }, { once: true, capture: true })
 
 loadModel()
