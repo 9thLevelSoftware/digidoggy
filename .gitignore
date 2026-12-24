@@ -23,6 +23,3 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
-
-# Ganon's model stays out of git while this repository is public
-public/models/*.glb
